@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Volute Integrity Analyzer — Patterson 12X8MAA</title>
+<style>
+:root{
+  --bg:#0f141a; --panel:#161d26; --panel2:#1c2530; --line:#2b3642; --line2:#3a4856;
+  --txt:#dce6ef; --dim:#8fa1b3; --faint:#5d6e7e;
+  --blue:#5fa8d3; --blueD:#2e6f99; --amber:#f2a33c; --red:#e0584f; --green:#6bbf8a;
+  --mono:"Cascadia Mono","Consolas","SF Mono","Menlo",monospace;
+  --cond:"Bahnschrift","Arial Narrow","Avenir Next Condensed",sans-serif;
+  --body:"Segoe UI","Inter","Helvetica Neue",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--bg);color:var(--txt);font-family:var(--body);font-size:14px}
+body{padding:0 0 60px 0}
+
+/* ---------- title block (engineering drawing sheet style) ---------- */
+.sheet-head{border-bottom:2px solid var(--line2);background:linear-gradient(180deg,#131a22,#0f141a)}
+.tb{display:grid;grid-template-columns:1fr auto;max-width:1340px;margin:0 auto;}
+.tb-main{padding:18px 22px 14px}
+.tb-eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.18em;color:var(--amber);text-transform:uppercase}
+.tb-title{font-family:var(--cond);font-size:30px;letter-spacing:.02em;margin-top:4px;font-weight:600}
+.tb-sub{color:var(--dim);margin-top:4px;font-size:13px}
+.tb-grid{display:grid;grid-template-columns:repeat(3,minmax(120px,160px));border-left:1px solid var(--line)}
+.tb-cell{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:8px 12px}
+.tb-cell .k{font-family:var(--mono);font-size:10px;color:var(--faint);letter-spacing:.12em;text-transform:uppercase}
+.tb-cell .v{font-family:var(--mono);font-size:13px;color:var(--txt);margin-top:2px}
+@media(max-width:900px){.tb{grid-template-columns:1fr}.tb-grid{grid-template-columns:repeat(3,1fr);border-left:none;border-top:1px solid var(--line)}}
+
+/* ---------- tabs ---------- */
+nav{position:sticky;top:0;z-index:50;background:rgba(15,20,26,.95);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+.tabs{max-width:1340px;margin:0 auto;display:flex;overflow-x:auto}
+.tab{font-family:var(--cond);font-size:14.5px;letter-spacing:.05em;padding:13px 20px;color:var(--dim);cursor:pointer;border:none;background:none;border-bottom:2px solid transparent;white-space:nowrap}
+.tab:hover{color:var(--txt)}
+.tab.on{color:var(--amber);border-bottom-color:var(--amber)}
+.tab:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
+
+main{max-width:1340px;margin:0 auto;padding:22px}
+.page{display:none}
+.page.on{display:block;animation:fadein .25s ease}
+@keyframes fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+/* ---------- panels ---------- */
+.row{display:grid;gap:18px;margin-bottom:18px}
+.r2{grid-template-columns:1fr 1fr}.r32{grid-template-columns:3fr 2fr}.r23{grid-template-columns:2fr 3fr}
+@media(max-width:980px){.r2,.r32,.r23{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.panel>header{display:flex;align-items:baseline;gap:10px;padding:11px 16px;border-bottom:1px solid var(--line);background:var(--panel2)}
+.panel>header h2{font-family:var(--cond);font-size:15px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.panel>header .tag{font-family:var(--mono);font-size:10px;color:var(--faint);letter-spacing:.1em}
+.panel .bd{padding:16px}
+.note{font-size:12.5px;color:var(--dim);line-height:1.55}
+.note b{color:var(--txt)}
+
+/* ---------- KPI strip ---------- */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line)}
+.kpi{background:var(--panel);padding:12px 14px}
+.kpi .k{font-family:var(--mono);font-size:10px;color:var(--faint);letter-spacing:.12em;text-transform:uppercase}
+.kpi .v{font-family:var(--mono);font-size:20px;margin-top:4px}
+.kpi .d{font-family:var(--mono);font-size:11px;margin-top:2px}
+.up{color:var(--green)}.dn{color:var(--red)}.neu{color:var(--dim)}
+
+/* ---------- tables ---------- */
+table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12px}
+th{font-family:var(--cond);font-size:12px;letter-spacing:.06em;color:var(--dim);text-transform:uppercase;font-weight:600;text-align:right;padding:7px 10px;border-bottom:1px solid var(--line2);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td{padding:6px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+tr:hover td{background:rgba(95,168,211,.06)}
+td input{width:64px;background:#0c1116;color:var(--amber);border:1px solid var(--line2);border-radius:3px;font-family:var(--mono);font-size:12px;padding:3px 6px;text-align:right}
+td input:focus{outline:1px solid var(--blue)}
+.good{color:var(--green)}.warn{color:var(--amber)}.bad{color:var(--red)}
+
+/* ---------- controls ---------- */
+.ctl{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
+.ctl label{font-size:12px;color:var(--dim)}
+.ctl input[type=number]{width:74px;background:#0c1116;color:var(--amber);border:1px solid var(--line2);border-radius:3px;font-family:var(--mono);padding:4px 7px}
+.ctl input[type=range]{accent-color:var(--amber)}
+button.act{font-family:var(--cond);letter-spacing:.05em;background:var(--blueD);color:#eaf4fb;border:1px solid var(--blue);border-radius:4px;padding:7px 14px;cursor:pointer;font-size:13px}
+button.act:hover{background:var(--blue);color:#08202e}
+button.ghost{background:none;border:1px solid var(--line2);color:var(--dim);border-radius:4px;padding:6px 12px;cursor:pointer;font-size:12px;font-family:var(--cond);letter-spacing:.05em}
+button.ghost:hover{color:var(--txt);border-color:var(--dim)}
+button.ghost.on{color:var(--amber);border-color:var(--amber)}
+
+/* ---------- legends / chips ---------- */
+.leg{display:flex;gap:16px;flex-wrap:wrap;font-family:var(--mono);font-size:11px;color:var(--dim);padding:8px 16px;border-top:1px solid var(--line)}
+.leg span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:18px;height:0;border-top:3px solid}
+.sw.dash{border-top-style:dashed}
+
+canvas.chart{width:100%;height:300px;display:block}
+canvas.big{height:420px}
+svg{display:block}
+.svgwrap{padding:8px;background:#0c1116}
+
+/* repair steps */
+.steps{counter-reset:s}
+.step{display:grid;grid-template-columns:54px 1fr;gap:14px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.step:last-child{border-bottom:none}
+.step .n{counter-increment:s;font-family:var(--cond);font-size:24px;color:var(--amber);border:1px solid var(--line2);border-radius:4px;height:46px;display:flex;align-items:center;justify-content:center}
+.step .n::before{content:counter(s,decimal-leading-zero)}
+.step h3{font-family:var(--cond);font-size:15px;letter-spacing:.04em;margin-bottom:4px}
+.step p{font-size:13px;color:var(--dim);line-height:1.55}
+.step p b{color:var(--txt)}
+.hold{display:inline-block;font-family:var(--mono);font-size:10px;letter-spacing:.1em;padding:2px 7px;border-radius:3px;margin-left:8px;vertical-align:2px}
+.hold.H{background:rgba(224,88,79,.15);color:var(--red);border:1px solid rgba(224,88,79,.4)}
+.hold.W{background:rgba(242,163,60,.13);color:var(--amber);border:1px solid rgba(242,163,60,.4)}
+
+footer{max-width:1340px;margin:26px auto 0;padding:0 22px;font-size:11.5px;color:var(--faint);line-height:1.6;font-family:var(--mono)}
+@media(prefers-reduced-motion:reduce){.page.on{animation:none}}
+</style>
+</head>
+<body>
+
+<div class="sheet-head">
+  <div class="tb">
+    <div class="tb-main">
+      <div class="tb-eyebrow">Reliability Engineering · Hydraulic Asset Integrity</div>
+      <div class="tb-title">VOLUTE GEOMETRY DISTORTION ANALYZER</div>
+      <div class="tb-sub">Patterson 12X8MAA horizontal split-case · cast iron casing · closed impeller Ø470 mm · 1750 rpm · water service</div>
+    </div>
+    <div class="tb-grid">
+      <div class="tb-cell"><div class="k">Doc No</div><div class="v">REL-HYD-2026-014</div></div>
+      <div class="tb-cell"><div class="k">Rev</div><div class="v">A</div></div>
+      <div class="tb-cell"><div class="k">Date</div><div class="v">11-JUN-2026</div></div>
+      <div class="tb-cell"><div class="k">Rated Q</div><div class="v">800 m³/h</div></div>
+      <div class="tb-cell"><div class="k">Speed</div><div class="v">1750 rpm</div></div>
+      <div class="tb-cell"><div class="k">Impeller</div><div class="v">Ø470 closed</div></div>
+    </div>
+  </div>
+</div>
+
+<nav><div class="tabs" role="tablist">
+  <button class="tab on" data-p="p-ov">1 · Overview &amp; Inputs</button>
+  <button class="tab" data-p="p-geo">2 · 2D Geometry</button>
+  <button class="tab" data-p="p-3d">3 · 3D Model</button>
+  <button class="tab" data-p="p-hyd">4 · Hydraulic Simulation</button>
+  <button class="tab" data-p="p-drw">5 · Section Drawing</button>
+  <button class="tab" data-p="p-rep">6 · Repair Plan</button>
+</div></nav>
+
+<main>
+<!-- ============ PAGE 1 : OVERVIEW & INPUTS ============ -->
+<section class="page on" id="p-ov">
+  <div class="panel" style="margin-bottom:18px"><div class="kpis" id="kpis"></div></div>
+
+  <div class="row r32">
+    <div class="panel">
+      <header><h2>As-Found Section Measurements</h2><span class="tag">8 STATIONS @ 45° + THROAT · EDIT VALUES TO RECOMPUTE</span></header>
+      <div class="bd" style="overflow-x:auto"><table id="tblSections"></table></div>
+      <div class="leg">
+        <span><i class="sw" style="border-color:var(--blue)"></i> design (Stepanoff constant-velocity layout)</span>
+        <span><i class="sw" style="border-color:var(--amber)"></i> as-found (inspection)</span>
+        <span>ΔA% = measured area deviation vs design at each wrap angle</span>
+      </div>
+    </div>
+    <div>
+      <div class="panel" style="margin-bottom:18px">
+        <header><h2>Global Condition Inputs</h2><span class="tag">CASING SURVEY</span></header>
+        <div class="bd ctl" style="gap:18px">
+          <div><label>Surface roughness Ra, as-found (µm)<br></label><input type="number" id="inRa" value="250" min="12.5" max="1000" step="12.5"></div>
+          <div><label>Cutwater tip recession (mm)<br></label><input type="number" id="inRec" value="4" min="0" max="15" step="0.5"></div>
+          <div><label>Tongue–impeller gap, as-found (mm)<br></label><input type="number" id="inGap" value="14" min="8" max="25" step="0.5"></div>
+          <div><label>Design Ra 12.5 µm · design gap 10 mm</label></div>
+          <div style="display:flex;gap:10px">
+            <button class="act" id="btnRecalc">Recompute</button>
+            <button class="ghost" id="btnReset">Reset to survey defaults</button>
+            <button class="ghost" id="btnZero">Set as-new (zero distortion)</button>
+          </div>
+        </div>
+      </div>
+      <div class="panel">
+        <header><h2>Model Basis &amp; Assumptions</h2><span class="tag">1-D LOSS MODEL</span></header>
+        <div class="bd note">
+          <b>Pump:</b> Patterson 12X8MAA, 12" suction × 8" discharge, single-stage double-suction split case. u₂ = πD₂n/60 = <span id="asU2"></span> m/s; specific speed n<sub>q</sub> ≈ <span id="asNq"></span>.<br><br>
+          <b>Volute layout:</b> Stepanoff constant-velocity method, v<sub>volute</sub> = K<sub>v</sub>√(2gH) with K<sub>v</sub> = 0.37. Throat area A₈ = Q<sub>R</sub>/v = <span id="asAth"></span> mm²; sections grow linearly with wrap angle A(θ) = A₈·θ/360°. Trapezoidal section approximation: base 52 mm, 15° side flare, base circle r₃ = 245 mm.<br><br>
+          <b>Head model:</b> H(Q) = H₀ − K<sub>f</sub>Q² − K<sub>s</sub>(Q−Q<sub>m</sub>)²|<sub>Q&gt;Qm</sub> − K<sub>r</sub>(Q<sub>m</sub>−Q)²|<sub>Q&lt;Qm</sub>, where K<sub>f</sub> contains the volute friction + diffusion losses computed section-by-section (Haaland friction factor, Borda step losses, throat→discharge expansion). Distortion modifies K<sub>f</sub>, shifts the volute match flow Q<sub>m</sub> with throat area ratio, and the tongue gap / cutwater recession feed the recirculation term and efficiency debits.<br><br>
+          <b>Calibration:</b> design curve anchored to 800 m³/h @ ≈93 m, η<sub>max</sub> 83 %, shutoff ≈108 m. Disk friction included in power. Cold water, SG 1.0. This is a screening model for repair decisions — verify against the certified Patterson test curve before commercial use.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <header><h2>Performance at Test Points</h2><span class="tag">SHUTOFF / 400 / 800 / 1000 / 1200 m³/h</span></header>
+    <div class="bd" style="overflow-x:auto"><table id="tblTest"></table></div>
+  </div>
+</section>
+
+<!-- ============ PAGE 2 : 2D GEOMETRY ============ -->
+<section class="page" id="p-geo">
+  <div class="row r32">
+    <div class="panel">
+      <header><h2>Volute Development — Plan View</h2><span class="tag">DESIGN vs AS-FOUND SPIRAL · TRUE SCALE</span></header>
+      <div class="svgwrap" id="svgPlanWrap"></div>
+      <div class="leg">
+        <span><i class="sw" style="border-color:var(--blue)"></i> design outer wall r(θ)=r₃+h(θ)</span>
+        <span><i class="sw" style="border-color:var(--amber)"></i> as-found wall</span>
+        <span><i class="sw dash" style="border-color:var(--red)"></i> deviation ×5 exaggeration</span>
+        <span>tongue at θ=0° · click a station marker to highlight its section below</span>
+      </div>
+    </div>
+    <div class="panel">
+      <header><h2>Section Area Deviation</h2><span class="tag">ΔA% PER STATION</span></header>
+      <div class="bd"><canvas class="chart" id="chDev"></canvas></div>
+      <div class="bd note" id="devNote"></div>
+    </div>
+  </div>
+  <div class="panel">
+    <header><h2>Cross-Section Profiles θ = 45° … 360°</h2><span class="tag">DESIGN OUTLINE (BLUE) vs AS-FOUND (AMBER) · DEPTH VALUES IN mm</span></header>
+    <div class="svgwrap" id="svgSecWrap" style="overflow-x:auto"></div>
+  </div>
+</section>
+
+<!-- ============ PAGE 3 : 3D MODEL ============ -->
+<section class="page" id="p-3d">
+  <div class="row r32">
+    <div class="panel">
+      <header><h2>Approximate 3-D Volute Geometry</h2><span class="tag">DRAG TO ROTATE · WHEEL TO ZOOM</span></header>
+      <div class="bd" style="padding:0"><canvas id="cv3d" style="width:100%;height:520px;display:block;cursor:grab"></canvas></div>
+      <div class="leg">
+        <span><i class="sw" style="border-color:var(--blue)"></i> design lofted channel</span>
+        <span><i class="sw" style="border-color:var(--amber)"></i> as-found (toggle)</span>
+        <span><i class="sw" style="border-color:var(--faint)"></i> impeller envelope Ø470</span>
+      </div>
+    </div>
+    <div class="panel">
+      <header><h2>View Controls</h2><span class="tag">WIREFRAME LOFT</span></header>
+      <div class="bd ctl" style="flex-direction:column;align-items:flex-start;gap:14px">
+        <button class="ghost on" id="b3dFound">Overlay as-found mesh</button>
+        <button class="ghost on" id="b3dSpin">Auto-rotate</button>
+        <button class="ghost" id="b3dExag">Exaggerate deviation ×5</button>
+        <div><label>Section rings every 15° of wrap, lofted trapezoids with diffuser extension to the 8&quot; (DN200) discharge flange. Geometry is reconstructed from the same area schedule used by the 1-D model, so what you edit in the inputs is exactly what is rendered here.</label></div>
+        <div class="note" id="info3d"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PAGE 4 : HYDRAULICS ============ -->
+<section class="page" id="p-hyd">
+  <div class="row r2">
+    <div class="panel">
+      <header><h2>Head–Capacity Curve</h2><span class="tag">H–Q · DESIGN vs AS-FOUND</span></header>
+      <div class="bd"><canvas class="chart big" id="chHQ"></canvas></div>
+      <div class="leg"><span><i class="sw" style="border-color:var(--blue)"></i> design</span><span><i class="sw" style="border-color:var(--amber)"></i> as-found</span><span><i class="sw dash" style="border-color:var(--faint)"></i> test points</span></div>
+    </div>
+    <div class="panel">
+      <header><h2>Efficiency &amp; Power</h2><span class="tag">η–Q (TOP) · P–Q (BOTTOM)</span></header>
+      <div class="bd"><canvas class="chart" id="chEta" style="height:200px"></canvas><canvas class="chart" id="chPow" style="height:200px"></canvas></div>
+    </div>
+  </div>
+  <div class="row r32">
+    <div class="panel">
+      <header><h2>Flow Through Volute — Animation</h2><span class="tag">PARTICLES COLORED BY LOCAL VELOCITY · CONSTANT ANGULAR MOMENTUM FIELD</span></header>
+      <div class="bd" style="padding:0"><canvas id="cvFlow" style="width:100%;height:430px;display:block"></canvas></div>
+      <div class="leg ctl">
+        <span>Flow set-point:</span>
+        <input type="range" id="flowQ" min="100" max="1200" value="800" step="25" style="width:220px">
+        <span id="flowQv" style="color:var(--amber)">800 m³/h</span>
+        <button class="ghost on" id="bFlowRun">Run</button>
+        <span id="flowMsg"></span>
+      </div>
+    </div>
+    <div class="panel">
+      <header><h2>Loss Breakdown at Set-Point</h2><span class="tag">1-D MODEL COMPONENTS, m</span></header>
+      <div class="bd"><canvas class="chart" id="chLoss" style="height:260px"></canvas></div>
+      <div class="bd note" id="lossNote"></div>
+    </div>
+  </div>
+  <div class="panel">
+    <header><h2>Section Velocity Audit</h2><span class="tag">VOLUTE CHANNEL VELOCITY PER STATION AT SET-POINT</span></header>
+    <div class="bd"><canvas class="chart" id="chVel" style="height:240px"></canvas></div>
+  </div>
+</section>
+<!-- ============ PAGE 5 : DRAWING ============ -->
+<section class="page" id="p-drw">
+  <div class="panel">
+    <header><h2>Casing Cross-Section — Throat Plane (θ = 360°)</h2><span class="tag">DIMENSIONS IN mm · NOT FOR MANUFACTURE — INSPECTION REFERENCE ONLY</span></header>
+    <div class="svgwrap" id="svgDrwWrap"></div>
+    <div class="leg">
+      <span><i class="sw" style="border-color:var(--blue)"></i> volute channel (design)</span>
+      <span><i class="sw" style="border-color:var(--amber)"></i> as-found wall trace</span>
+      <span><i class="sw" style="border-color:var(--faint)"></i> casing / impeller</span>
+    </div>
+  </div>
+  <div class="row r2" style="margin-top:18px">
+    <div class="panel">
+      <header><h2>Dimension Schedule</h2><span class="tag">REFERENCE GEOMETRY</span></header>
+      <div class="bd" style="overflow-x:auto"><table id="tblDims"></table></div>
+    </div>
+    <div class="panel">
+      <header><h2>Inspection Datums &amp; Templates</h2><span class="tag">HOW TO MEASURE</span></header>
+      <div class="bd note">
+        <b>Datum A</b> — split flange face (casing horizontal joint).<br>
+        <b>Datum B</b> — bearing housing register bores (shaft axis).<br>
+        <b>Datum C</b> — suction flange face.<br><br>
+        Take section depth h(θ) from the base circle r₃ = 245 mm outward, at each 45° station, using profile templates cut to the design trapezoid. Record side-wall offsets at 25 / 50 / 75 % depth. Measure cutwater tip radius and the tongue–impeller radial gap with taper gauges. Map wall loss with UT thickness grid (50 mm pitch) over the scroll — minimum allowable remaining wall for this class of cast-iron casing is taken as <b>0.7 × nominal (15.4 mm of 22 mm)</b>; below that, the repair plan escalates from lining to weld build-up plus engineering review.
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ PAGE 6 : REPAIR ============ -->
+<section class="page" id="p-rep">
+  <div class="panel" style="margin-bottom:18px">
+    <header><h2>Per-Station Correction Schedule</h2><span class="tag">MATERIAL RE-BUILD / LINING THICKNESS TO RESTORE DESIGN AREA</span></header>
+    <div class="bd" style="overflow-x:auto"><table id="tblRepair"></table></div>
+    <div class="leg"><span>Method selection: ≤1.5 mm → blend &amp; ceramic coat · 1.5–6 mm → trowelable ceramic-filled epoxy in ≤3 mm layers · &gt;6 mm → Ni-Fe weld build-up then epoxy topcoat</span></div>
+  </div>
+  <div class="row r32">
+    <div class="panel">
+      <header><h2>Step-by-Step Repair Procedure</h2><span class="tag">CAST IRON CASING · HOLD POINTS MARKED</span></header>
+      <div class="steps" id="repSteps"></div>
+    </div>
+    <div>
+      <div class="panel" style="margin-bottom:18px">
+        <header><h2>Acceptance Criteria</h2><span class="tag">POST-REPAIR</span></header>
+        <div class="bd note" id="repAccept"></div>
+      </div>
+      <div class="panel">
+        <header><h2>Predicted Recovery</h2><span class="tag">AS-FOUND → AS-REPAIRED</span></header>
+        <div class="bd" id="repRecov"></div>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+Screening-level engineering model (1-D loss network + reconstructed volute geometry). Coefficients calibrated to the rated point 800 m³/h · 1750 rpm · Ø470 impeller; validate against the certified Patterson performance curve and OEM sectional drawing before final machining decisions. Roughness, gap and recession sensitivities follow Gülich, *Centrifugal Pumps* (3rd ed.) §3.10 / §7.8 order-of-magnitude relations.
+</footer>
+
+<script>
+'use strict';
+/* ===================== CONSTANTS & GEOMETRY ===================== */
+const G=9.81, RHO=998, NU=1.0e-6;
+const P={D2:0.470,b2:0.040,Z:6,beta2:22.5*Math.PI/180,n:1750,Qr:800/3600,Hr:93,
+  b3:0.052,flare:15*Math.PI/180,r3:0.245,Kv:0.37,dDis:0.2032,dSuc:0.3048,
+  RaD:12.5e-6,gapD:10,wall:22};
+P.u2=Math.PI*P.D2*P.n/60;
+P.Ath=P.Qr/(P.Kv*Math.sqrt(2*G*P.Hr));            // throat area, m²
+P.nq=P.n*Math.sqrt(P.Qr)/Math.pow(P.Hr,0.75);
+const TH=[45,90,135,180,225,270,315,360];          // wrap angles
+const SURVEY={dA:[2.5,4.0,5.5,3.0,1.5,2.0,4.5,6.5],Ra:250,rec:4,gap:14};
+let state=JSON.parse(JSON.stringify(SURVEY));
+
+function depthFromArea(A){ // trapezoid: A = h*(b3 + h*tan(flare))
+  const t=Math.tan(P.flare);
+  return (-P.b3+Math.sqrt(P.b3*P.b3+4*t*A))/(2*t);
+}
+function sectionGeom(A){
+  const h=depthFromArea(A), top=P.b3+2*h*Math.tan(P.flare);
+  const per=P.b3+top+2*h/Math.cos(P.flare);
+  return {A,h,top,per,Dh:4*A/per,rOut:P.r3+h,rMean:P.r3+h/2};
+}
+function buildSections(dA){ // dA = array of % deviations (null → design)
+  return TH.map((th,i)=>{
+    const Ad=P.Ath*th/360;
+    const Af=Ad*(1+(dA?dA[i]:0)/100);
+    return {th,des:sectionGeom(Ad),fnd:sectionGeom(Af),dA:(dA?dA[i]:0)};
+  });
+}
+
+/* ===================== 1-D HYDRAULIC MODEL ===================== */
+function haaland(Re,relRough){
+  if(Re<2300) return 64/Math.max(Re,1);
+  const a=Math.pow(relRough/3.7,1.11)+6.9/Re;
+  return Math.pow(-1.8*Math.log10(a),-2);
+}
+// volute friction + step diffusion + exit expansion losses [m] at flow Q
+function voluteLoss(Q,secs,which,Ra){
+  let h=0; const vAr=[];
+  for(let i=0;i<secs.length;i++){
+    const s=secs[i][which], Qi=Q*secs[i].th/360, v=Qi/s.A;
+    vAr.push(v);
+    const Re=v*s.Dh/NU, f=haaland(Math.max(Re,2300),Ra/s.Dh);
+    const L=s.rMean*(Math.PI/4); // 45° arc
+    h+=f*(L/s.Dh)*v*v/(2*G);
+    if(i>0){ const dv=Math.max(0,vAr[i-1]-v); h+=0.30*dv*dv/(2*G); } // Borda step
+  }
+  const vth=Q/secs[7][which].A, vd=Q/(Math.PI/4*P.dDis*P.dDis);
+  h+=0.28*Math.pow(Math.max(0,vth-vd),2)/(2*G);  // throat→discharge diffuser
+  return {h,vAr,vth,vd};
+}
+// build a hydraulic condition object
+function makeCond(kind){
+  const dA = kind==='design'?null:state.dA;
+  const secs=buildSections(dA);
+  const Ra = kind==='design'?P.RaD:state.Ra*1e-6;
+  const Qref=P.Qr;
+  const KvolD=voluteLoss(Qref,buildSections(null),'des',P.RaD).h/(Qref*Qref);
+  const Kvol =voluteLoss(Qref,secs,kind==='design'?'des':'fnd',Ra).h/(Qref*Qref);
+  const KfBase=380-KvolD;                       // calibration: design Kf = 380
+  const Kf=KfBase+Kvol;
+  const QmD=0.2333;
+  const AthRatio=secs[7].fnd.A/secs[7].des.A;
+  const Qm = kind==='design'?QmD:QmD*AthRatio;
+  const rec=kind==='design'?0:state.rec, gap=kind==='design'?P.gapD:state.gap;
+  const H0=111.8-0.30*rec;
+  const Kr=60*Math.pow(gap/P.gapD,1.5)*(1+0.05*rec);
+  const Ks=356;
+  // efficiency debits (points)
+  const dEtaRough=100*(Kvol-KvolD)*Qref*Qref/93;
+  const dEtaGap=1.2*Math.max(0,gap/P.gapD-1)/0.4;     // ≈1.2 pt at 14 mm
+  const dEtaRec=0.30*rec;
+  const etaMax=0.83-(kind==='design'?0:(dEtaRough+dEtaGap+dEtaRec)/100);
+  const Qe = kind==='design'?P.Qr:P.Qr*(0.6+0.4*AthRatio); // BEP drifts partially with throat
+  const cond={kind,secs,Ra,Kf,Kvol,Qm,H0,Kr,Ks,etaMax,Qe,
+    debits:{rough:kind==='design'?0:dEtaRough,gap:kind==='design'?0:dEtaGap,rec:kind==='design'?0:dEtaRec}};
+  cond.H=Q=>{const s=Q>cond.Qm?cond.Ks:cond.Kr;return Math.max(0,cond.H0-cond.Kf*Q*Q-s*Math.pow(Q-cond.Qm,2));};
+  cond.eta=Q=>{const q=Q/cond.Qe;return Math.max(0.05,cond.etaMax*(2*q-q*q));};
+  cond.Pow=Q=>{ // kW, with shutoff blend (disk friction + recirculation power)
+    const Pb=RHO*G*P.Qr*cond.H(P.Qr)/cond.eta(P.Qr)/1000, Ps=0.45*Pb;
+    if(Q<=0.001) return Ps;
+    const Ph=RHO*G*Q*cond.H(Q)/cond.eta(Q)/1000;
+    const w=Math.min(1,Q/(0.25*P.Qr));
+    return Ps*(1-w)+Ph*w;
+  };
+  return cond;
+}
+let DES,FND;
+function recompute(){
+  DES=makeCond('design'); FND=makeCond('found');
+  renderAll();
+}
+
+/* ===================== GENERIC CANVAS CHART ===================== */
+function px(c){const d=window.devicePixelRatio||1,r=c.getBoundingClientRect();
+  c.width=r.width*d;c.height=r.height*d;const g=c.getContext('2d');g.setTransform(d,0,0,d,0,0);
+  return {g,w:r.width,h:r.height};}
+function niceStep(span){const p=Math.pow(10,Math.floor(Math.log10(span/5)));
+  for(const m of[1,2,2.5,5,10]) if(span/(m*p)<=6) return m*p; return 10*p;}
+function drawChart(cv,o){
+  const {g,w,h}=px(cv); g.clearRect(0,0,w,h);
+  const M={l:52,r:14,t:14,b:34};
+  let xmin=o.xmin??0,xmax=o.xmax,ymin=o.ymin??0,ymax=o.ymax;
+  if(xmax==null||ymax==null){let X=-1e9,Y=-1e9;
+    o.series.forEach(s=>s.pts.forEach(p=>{X=Math.max(X,p[0]);Y=Math.max(Y,p[1]);}));
+    xmax=xmax??X*1.04; ymax=ymax??Y*1.12;}
+  const sx=x=>M.l+(x-xmin)/(xmax-xmin)*(w-M.l-M.r);
+  const sy=y=>h-M.b-(y-ymin)/(ymax-ymin)*(h-M.t-M.b);
+  g.font='10.5px Consolas,monospace';
+  const stx=niceStep(xmax-xmin),sty=niceStep(ymax-ymin);
+  g.strokeStyle='#222c36';g.fillStyle='#7c8da0';g.lineWidth=1;
+  for(let x=Math.ceil(xmin/stx)*stx;x<=xmax+1e-9;x+=stx){
+    g.beginPath();g.moveTo(sx(x),M.t);g.lineTo(sx(x),h-M.b);g.stroke();
+    if(!o.noX){g.textAlign='center';g.fillText(o.xfmt?o.xfmt(x):Math.round(x),sx(x),h-M.b+14);}}
+  for(let y=Math.ceil(ymin/sty)*sty;y<=ymax+1e-9;y+=sty){
+    g.beginPath();g.moveTo(M.l,sy(y));g.lineTo(w-M.r,sy(y));g.stroke();
+    g.textAlign='right';g.fillText(Math.round(y*100)/100,M.l-6,sy(y)+3.5);}
+  g.strokeStyle='#3a4856';g.strokeRect(M.l,M.t,w-M.l-M.r,h-M.t-M.b);
+  g.fillStyle='#8fa1b3';g.textAlign='center';
+  g.fillText(o.xlab||'',(M.l+w-M.r)/2,h-6);
+  g.save();g.translate(12,(M.t+h-M.b)/2);g.rotate(-Math.PI/2);g.fillText(o.ylab||'',0,0);g.restore();
+  // bars
+  (o.bars||[]).forEach(b=>{
+    const bw=(w-M.l-M.r)/(b.vals.length)*0.62;
+    b.vals.forEach((v,i)=>{
+      const xc=M.l+(i+0.5)/(b.vals.length)*(w-M.l-M.r)+(b.off||0)*bw*0.55;
+      g.fillStyle=typeof b.color==='function'?b.color(v,i):b.color;
+      const y0=sy(Math.max(0,ymin)),y1=sy(v);
+      g.fillRect(xc-bw/2*(b.frac||1),Math.min(y0,y1),bw*(b.frac||1),Math.abs(y0-y1));
+      if(b.labels){g.fillStyle='#8fa1b3';g.textAlign='center';g.fillText(b.labels[i],xc,h-M.b+14);}
+      if(b.valfmt){g.fillStyle='#dce6ef';g.fillText(b.valfmt(v),xc,y1-5);}
+    });});
+  // line series
+  o.series.forEach(s=>{
+    g.strokeStyle=s.color;g.lineWidth=s.lw||2;g.setLineDash(s.dash||[]);
+    g.beginPath();s.pts.forEach((p,i)=>i?g.lineTo(sx(p[0]),sy(p[1])):g.moveTo(sx(p[0]),sy(p[1])));g.stroke();
+    g.setLineDash([]);});
+  (o.markers||[]).forEach(m=>{
+    g.fillStyle=m.color||'#dce6ef';g.beginPath();g.arc(sx(m.x),sy(m.y),3.4,0,7);g.fill();
+    if(m.txt){g.fillStyle='#8fa1b3';g.textAlign='left';g.fillText(m.txt,sx(m.x)+6,sy(m.y)-6);}});
+}
+
+/* ===================== RENDER: KPIs & TABLES ===================== */
+const Q2=v=>Math.round(v*3600), F1=v=>v.toFixed(1), F2=v=>v.toFixed(2);
+const TESTQ=[0,400,800,1000,1200].map(q=>q/3600);
+function el(id){return document.getElementById(id);}
+function renderKPIs(){
+  const Hd=DES.H(P.Qr),Hf=FND.H(P.Qr),ed=DES.eta(P.Qr)*100,ef=FND.eta(P.Qr)*100;
+  const Pd=DES.Pow(P.Qr),Pf=FND.Pow(P.Qr);
+  const items=[
+    ['Head @ 800 m³/h',F1(Hf)+' m',(Hf-Hd),' m vs design'],
+    ['Efficiency @ 800',F1(ef)+' %',(ef-ed),' pts vs design'],
+    ['Power @ 800',F1(Pf)+' kW',(Pf-Pd),' kW vs design'],
+    ['Throat area drift',F1((FND.secs[7].fnd.A/FND.secs[7].des.A-1)*100)+' %',null,''],
+    ['Volute loss coeff K_vol',F1(FND.Kvol),(FND.Kvol-DES.Kvol),' vs design'],
+    ['Match flow Q_m',Q2(FND.Qm)+' m³/h',(FND.Qm-DES.Qm)*3600,' m³/h shift']];
+  el('kpis').innerHTML=items.map(([k,v,d,suf])=>{
+    let dl='';
+    if(d!=null){const good=(k.includes('Power')||k.includes('K_vol'))?d<0:d>0;
+      dl='<div class="d '+(Math.abs(d)<0.05?'neu':good?'up':'dn')+'">'+(d>=0?'+':'')+F1(d)+suf+'</div>';}
+    return '<div class="kpi"><div class="k">'+k+'</div><div class="v">'+v+'</div>'+dl+'</div>';}).join('');
+  el('asU2').textContent=F1(P.u2); el('asNq').textContent=F1(P.nq);
+  el('asAth').textContent=Math.round(P.Ath*1e6).toLocaleString();
+}
+function renderSectionTable(){
+  let html='<tr><th>Station θ</th><th>A design mm²</th><th>h design mm</th><th>ΔA %</th><th>A found mm²</th><th>h found mm</th><th>v @800 design</th><th>v @800 found</th></tr>';
+  const vD=voluteLoss(P.Qr,DES.secs,'des',P.RaD).vAr, vF=voluteLoss(P.Qr,FND.secs,'fnd',state.Ra*1e-6).vAr;
+  FND.secs.forEach((s,i)=>{
+    const cls=Math.abs(s.dA)>5?'bad':Math.abs(s.dA)>3?'warn':'good';
+    html+='<tr><td>'+s.th+'°'+(i==7?' (throat)':'')+'</td><td>'+Math.round(s.des.A*1e6)+'</td><td>'+F1(s.des.h*1000)+
+      '</td><td><input data-i="'+i+'" class="inDA" type="number" step="0.5" value="'+s.dA+'"></td>'+
+      '<td class="'+cls+'">'+Math.round(s.fnd.A*1e6)+'</td><td class="'+cls+'">'+F1(s.fnd.h*1000)+
+      '</td><td>'+F2(vD[i])+' m/s</td><td class="'+cls+'">'+F2(vF[i])+' m/s</td></tr>';});
+  el('tblSections').innerHTML=html;
+  document.querySelectorAll('.inDA').forEach(inp=>inp.addEventListener('change',e=>{
+    state.dA[+e.target.dataset.i]=parseFloat(e.target.value)||0; recompute();}));
+}
+function renderTestTable(){
+  let html='<tr><th>Point</th><th>Q m³/h</th><th>H design m</th><th>H found m</th><th>ΔH</th><th>η design %</th><th>η found %</th><th>Δη pts</th><th>P design kW</th><th>P found kW</th><th>ΔP %</th></tr>';
+  TESTQ.forEach(q=>{
+    const Hd=DES.H(q),Hf=FND.H(q),dH=Hf-Hd;
+    const ed=q?DES.eta(q)*100:0,ef=q?FND.eta(q)*100:0;
+    const Pd=DES.Pow(q),Pf=FND.Pow(q),dP=(Pf/Pd-1)*100;
+    const lbl=q===0?'Shutoff':(q*3600===800?'Rated (BEP)':Q2(q)+'');
+    html+='<tr><td>'+lbl+'</td><td>'+Q2(q)+'</td><td>'+F1(Hd)+'</td><td>'+F1(Hf)+'</td>'+
+      '<td class="'+(dH<-1?'bad':dH<-0.3?'warn':'good')+'">'+(dH>=0?'+':'')+F1(dH)+'</td>'+
+      '<td>'+(q?F1(ed):'—')+'</td><td>'+(q?F1(ef):'—')+'</td>'+
+      '<td class="'+(ef-ed<-2?'bad':ef-ed<-0.5?'warn':'good')+'">'+(q?F1(ef-ed):'—')+'</td>'+
+      '<td>'+F1(Pd)+'</td><td>'+F1(Pf)+'</td><td class="'+(dP>2?'bad':dP>0.5?'warn':'good')+'">'+(dP>=0?'+':'')+F1(dP)+'</td></tr>';});
+  el('tblTest').innerHTML=html;
+}
+
+/* ===================== RENDER: 2D GEOMETRY ===================== */
+function spiralPath(which,exag){
+  // interpolated r(θ); θ in deg 0→360
+  const pts=[];
+  for(let t=2;t<=360;t+=2){
+    const A=P.Ath*t/360;
+    let r;
+    if(which==='des') r=sectionGeom(A).rOut;
+    else{
+      // interpolate dA between stations
+      const i=Math.min(7,Math.max(0,Math.ceil(t/45)-1));
+      const i0=Math.max(0,i-0), prev=i>0?state.dA[i-1]:state.dA[0];
+      const frac=(t-(i)*45)/45;
+      const dA=prev+(state.dA[i]-prev)*Math.min(1,Math.max(0,frac));
+      const rD=sectionGeom(A).rOut, rF=sectionGeom(A*(1+dA/100)).rOut;
+      r=rD+(rF-rD)*(exag||1);
+    }
+    pts.push([t,r]);
+  }
+  return pts;
+}
+function renderPlan(){
+  const S=560,C=S/2, sc=S*0.44/0.42; // scale: max radius ~0.42 m
+  const pt=(t,r)=>{const a=(t-90)*Math.PI/180;return [C+r*sc*Math.cos(a),C+r*sc*Math.sin(a)];};
+  const path=p=>p.map((q,i)=>(i?'L':'M')+pt(q[0],q[1]).map(F1).join(',')).join(' ');
+  let s='<svg viewBox="0 0 '+S+' '+S+'" width="100%" style="max-width:600px;margin:0 auto" font-family="Consolas,monospace" font-size="10">';
+  // grid rings
+  for(let r=0.1;r<=0.4;r+=0.1) s+='<circle cx="'+C+'" cy="'+C+'" r="'+(r*sc)+'" fill="none" stroke="#1d2630"/>';
+  // impeller
+  s+='<circle cx="'+C+'" cy="'+C+'" r="'+(P.D2/2*sc)+'" fill="rgba(95,168,211,.05)" stroke="#44525f" stroke-dasharray="4 4"/>';
+  s+='<circle cx="'+C+'" cy="'+C+'" r="'+(P.r3*sc)+'" fill="none" stroke="#33414e"/>';
+  s+='<text x="'+C+'" y="'+(C-4)+'" fill="#5d6e7e" text-anchor="middle">IMPELLER Ø470</text>';
+  s+='<text x="'+C+'" y="'+(C+12)+'" fill="#5d6e7e" text-anchor="middle">r₃ 245 · 1750 rpm ⟳</text>';
+  // walls
+  s+='<path d="'+path(spiralPath('des'))+'" fill="none" stroke="#5fa8d3" stroke-width="2"/>';
+  s+='<path d="'+path(spiralPath('fnd',1))+'" fill="none" stroke="#f2a33c" stroke-width="1.6"/>';
+  s+='<path d="'+path(spiralPath('fnd',5))+'" fill="none" stroke="#e0584f" stroke-width="1" stroke-dasharray="5 4"/>';
+  // diffuser sketch at θ=360 (top)
+  const r8=FND.secs[7].des.rOut*sc;
+  s+='<path d="M'+(C-26)+','+(C-P.r3*sc)+' L'+(C-46)+','+(C-r8-86)+' M'+(C+30)+','+(C-r8)+' L'+(C+52)+','+(C-r8-86)+'" stroke="#44525f" fill="none"/>';
+  s+='<text x="'+C+'" y="'+(C-r8-92)+'" fill="#5d6e7e" text-anchor="middle">→ DN200 DISCHARGE</text>';
+  // tongue
+  s+='<circle cx="'+C+'" cy="'+(C-P.r3*sc)+'" r="3.4" fill="#e0584f"/><text x="'+(C+8)+'" y="'+(C-P.r3*sc+4)+'" fill="#e0584f">tongue · gap '+state.gap+' mm</text>';
+  // station markers
+  FND.secs.forEach((sec,i)=>{const [x,y]=pt(sec.th,sec.fnd.rOut+0.012);
+    s+='<g class="stn" data-i="'+i+'" style="cursor:pointer"><circle cx="'+x+'" cy="'+y+'" r="9" fill="#161d26" stroke="#3a4856"/><text x="'+x+'" y="'+(y+3.5)+'" fill="#dce6ef" text-anchor="middle">'+(i+1)+'</text></g>';});
+  s+='</svg>';
+  el('svgPlanWrap').innerHTML=s;
+  document.querySelectorAll('.stn').forEach(g=>g.addEventListener('click',()=>{
+    const t=document.querySelectorAll('#svgSecWrap .secCard')[+g.dataset.i];
+    t&&t.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'});
+    t&&(t.style.outline='2px solid var(--amber)',setTimeout(()=>t.style.outline='',1400));}));
+}
+function renderSections(){
+  const scale=620; // px per metre
+  let s='<div style="display:flex;gap:14px;min-width:900px">';
+  FND.secs.forEach((sec,i)=>{
+    const hD=sec.des.h*scale,hF=sec.fnd.h*scale;
+    const wD=sec.des.top*scale,wF=sec.fnd.top*scale,b=P.b3*scale;
+    const W=Math.max(wD,wF)+34,H=Math.max(hD,hF)+52;
+    const trap=(hh,ww,col,wd,dash)=>{const x0=(W-b)/2;
+      return '<path d="M'+(W/2-ww/2)+','+(H-30-hh)+' L'+(W/2+ww/2)+','+(H-30-hh)+' L'+(x0+b)+','+(H-30)+' L'+x0+','+(H-30)+' Z" fill="none" stroke="'+col+'" stroke-width="'+wd+'"'+(dash?' stroke-dasharray="4 3"':'')+'/>';};
+    s+='<div class="secCard" style="border:1px solid var(--line);border-radius:4px;padding:6px;background:#10161d">'+
+      '<svg width="'+W+'" height="'+H+'" font-family="Consolas,monospace" font-size="9.5">'+
+      '<line x1="4" y1="'+(H-30)+'" x2="'+(W-4)+'" y2="'+(H-30)+'" stroke="#33414e"/>'+ // base circle line
+      trap(hD,wD,'#5fa8d3',1.8)+trap(hF,wF,'#f2a33c',1.4,true)+
+      '<text x="'+(W/2)+'" y="'+(H-14)+'" fill="#8fa1b3" text-anchor="middle">θ='+sec.th+'°'+(i==7?' THROAT':'')+'</text>'+
+      '<text x="'+(W/2)+'" y="'+(H-4)+'" fill="'+(Math.abs(sec.dA)>5?'#e0584f':'#8fa1b3')+'" text-anchor="middle">h '+F1(sec.des.h*1000)+'→'+F1(sec.fnd.h*1000)+' mm</text>'+
+      '</svg></div>';});
+  s+='</div>';
+  el('svgSecWrap').innerHTML=s;
+}
+function renderDev(){
+  drawChart(el('chDev'),{noX:true,xlab:'station',ylab:'ΔA %',ymin:Math.min(0,...state.dA)-1,ymax:Math.max(...state.dA)+2,xmax:1,series:[],
+    bars:[{vals:state.dA,labels:TH.map(t=>t+'°'),valfmt:v=>v.toFixed(1),
+      color:v=>Math.abs(v)>5?'#e0584f':Math.abs(v)>3?'#f2a33c':'#6bbf8a'}]});
+  const worst=state.dA.reduce((m,v,i)=>Math.abs(v)>Math.abs(state.dA[m])?i:m,0);
+  el('devNote').innerHTML='Worst station: <b>'+(worst+1)+' (θ='+TH[worst]+'°, '+state.dA[worst].toFixed(1)+'%)</b>. '+
+    'Enlargement concentrated near the throat shifts the volute match flow to <b>'+Q2(FND.Qm)+' m³/h</b> '+
+    '(design '+Q2(DES.Qm)+'), dropping head below BEP and starving the diffuser of pressure recovery. Non-uniform growth between adjacent stations adds Borda diffusion losses captured in K_vol.';
+}
+
+/* ===================== RENDER: HYDRAULIC CHARTS ===================== */
+function curvePts(c,fn){const p=[];for(let q=0;q<=1250/3600+1e-9;q+=25/3600)p.push([q*3600,fn(q)]);return p;}
+function renderHyd(){
+  drawChart(el('chHQ'),{xlab:'Q  m³/h',ylab:'H  m',xmax:1300,ymax:125,
+    series:[{pts:curvePts(DES,DES.H),color:'#5fa8d3'},{pts:curvePts(FND,FND.H),color:'#f2a33c'}],
+    markers:TESTQ.map(q=>({x:q*3600,y:FND.H(q),color:'#dce6ef',txt:q?'':'shutoff'}))
+      .concat(TESTQ.map(q=>({x:q*3600,y:DES.H(q),color:'#44525f'})))});
+  drawChart(el('chEta'),{xlab:'',ylab:'η  %',xmax:1300,ymax:100,
+    series:[{pts:curvePts(DES,q=>q?DES.eta(q)*100:0),color:'#5fa8d3'},
+            {pts:curvePts(FND,q=>q?FND.eta(q)*100:0),color:'#f2a33c'}]});
+  drawChart(el('chPow'),{xlab:'Q  m³/h',ylab:'P  kW',xmax:1300,
+    series:[{pts:curvePts(DES,DES.Pow),color:'#5fa8d3'},{pts:curvePts(FND,FND.Pow),color:'#f2a33c'}]});
+  renderLoss(); renderVel();
+}
+function renderLoss(){
+  const q=(+el('flowQ').value)/3600;
+  const comps=c=>{const vol=c.Kvol*q*q;
+    const fr=(c.Kf-c.Kvol)*q*q;
+    const sh=(q>c.Qm?c.Ks:0)*Math.pow(q-c.Qm,2);
+    const rc=(q<c.Qm?c.Kr:0)*Math.pow(c.Qm-q,2);
+    return [fr,vol,sh,rc];};
+  const d=comps(DES),f=comps(FND);
+  const labels=['Impeller+internal Q²','Volute friction+diffusion','Mismatch (Q>Qm)','Recirculation (Q<Qm)'];
+  drawChart(el('chLoss'),{noX:true,xlab:'',ylab:'head loss  m',xmax:1,ymax:Math.max(...d,...f,1)*1.25,series:[],
+    bars:[{vals:d,color:'#2e6f99',off:-0.55,frac:.42},
+          {vals:f,color:'#f2a33c',off:.55,frac:.42,labels:labels.map(l=>l.split(' ')[0]),valfmt:v=>v.toFixed(1)}]});
+  el('lossNote').innerHTML='At <b>'+Q2(q)+' m³/h</b>: total hydraulic loss design <b>'+F1(d.reduce((a,b)=>a+b))+
+    ' m</b> → as-found <b>'+F1(f.reduce((a,b)=>a+b))+' m</b>. Blue = design, amber = as-found. '+
+    'Roughness raises the volute friction factor (Ra '+state.Ra+' µm vs 12.5 µm); the enlarged throat moves the mismatch/recirculation crossover to '+Q2(FND.Qm)+' m³/h.';
+}
+function renderVel(){
+  const q=(+el('flowQ').value)/3600;
+  const vD=voluteLoss(q,DES.secs,'des',P.RaD).vAr, vF=voluteLoss(q,FND.secs,'fnd',state.Ra*1e-6).vAr;
+  drawChart(el('chVel'),{noX:true,xlab:'station',ylab:'v  m/s',xmax:1,ymax:Math.max(...vD,...vF)*1.25,series:[],
+    bars:[{vals:vD,color:'#2e6f99',off:-0.55,frac:.42},
+          {vals:vF,color:'#f2a33c',off:.55,frac:.42,labels:TH.map(t=>t+'°'),valfmt:v=>v.toFixed(1)}]});
+}
+
+/* ===================== FLOW ANIMATION ===================== */
+let flowRun=true,parts=[];
+function flowField(r,Q){ // velocities in m/s at radius r
+  const cu2=0.82*P.u2-(Q/(Math.PI*P.D2*P.b2))/Math.tan(P.beta2);
+  return {vt:Math.max(2,cu2*(P.D2/2)/r), vr:Q/(2*Math.PI*r*P.b2)*0.8};
+}
+function stepFlow(){
+  const cv=el('cvFlow'); if(!cv.isConnected) return;
+  const {g,w,h}=px(cv); const C={x:w/2,y:h/2}, sc=Math.min(w,h)*0.46/0.45;
+  const Q=(+el('flowQ').value)/3600;
+  g.clearRect(0,0,w,h);
+  // casing
+  g.strokeStyle='#33414e';g.lineWidth=1.5;
+  g.beginPath();
+  spiralPath('fnd',1).forEach((p,i)=>{const a=(p[0]-90)*Math.PI/180,x=C.x+p[1]*sc*Math.cos(a),y=C.y+p[1]*sc*Math.sin(a);i?g.lineTo(x,y):g.moveTo(x,y);});
+  g.stroke();
+  // impeller w/ rotating vanes
+  const t=performance.now()/1000, rot=t*P.n/60*2*Math.PI*0.08; // slowed 12.5×
+  g.strokeStyle='#44525f';
+  g.beginPath();g.arc(C.x,C.y,P.D2/2*sc,0,7);g.stroke();
+  for(let z=0;z<P.Z;z++){const a0=rot+z/P.Z*2*Math.PI;
+    g.beginPath();
+    for(let f=0.35;f<=1;f+=0.08){const r=P.D2/2*f*sc,a=a0+(1-f)*1.6;
+      const x=C.x+r*Math.cos(a),y=C.y+r*Math.sin(a);f===0.35?g.moveTo(x,y):g.lineTo(x,y);}
+    g.stroke();}
+  // particles
+  if(flowRun){
+    if(parts.length<260&&Math.random()<0.9)
+      parts.push({r:P.D2/2+0.004,th:Math.random()*2*Math.PI,exit:false,life:0});
+    const dt=0.016*0.10; // time-scaled 10×slower
+    parts.forEach(p=>{
+      p.life++;
+      if(!p.exit){
+        const F=flowField(p.r,Q);
+        p.v=Math.hypot(F.vt,F.vr);
+        p.th+=F.vt/p.r*dt; p.r+=F.vr*dt;
+        const thDeg=((p.th*180/Math.PI)%360+360)%360;
+        const wall=sectionGeom(P.Ath*Math.max(8,thDeg)/360*(1+state.dA[Math.min(7,Math.floor(thDeg/45))]/100)).rOut;
+        if(p.r>wall-0.008) p.r=wall-0.008;
+        if(thDeg>345&&p.r>P.r3*1.05) p.exit=true;
+      } else { p.r+=2.2*dt; p.th-=0.000; if(p.r>0.62) p.dead=true; }
+      if(p.life>2600) p.dead=true;
+    });
+    parts=parts.filter(p=>!p.dead);
+  }
+  parts.forEach(p=>{
+    let x,y;
+    if(!p.exit){const a=p.th-Math.PI/2;x=C.x+p.r*sc*Math.cos(a);y=C.y+p.r*sc*Math.sin(a);}
+    else {x=C.x+ (p.r-0.40)*sc*0.4; y=C.y-(P.r3+ (p.r-P.r3))*sc;}
+    const v=p.v||10, k=Math.min(1,v/28);
+    g.fillStyle='rgba('+Math.round(95+150*k)+','+Math.round(168+(-40)*k)+','+Math.round(211-150*k)+',0.85)';
+    g.beginPath();g.arc(x,y,1.8,0,7);g.fill();});
+  g.fillStyle='#5d6e7e';g.font='10.5px Consolas,monospace';
+  g.fillText('blue = slow · red = fast  ·  vθ ∝ 1/r (constant angular momentum)  ·  impeller slowed 12.5× for clarity',12,h-10);
+  requestAnimationFrame(stepFlow);
+}
+
+/* ===================== 3D WIREFRAME ===================== */
+const V3={rx:-1.05,rz:0.6,zoom:1,spin:true,found:true,exag:false};
+function mesh3d(which,exag){
+  const rings=[];
+  for(let t=10;t<=360;t+=15){
+    const Ad=P.Ath*t/360;
+    let A=Ad;
+    if(which==='fnd'){const i=Math.min(7,Math.floor((t-0.01)/45));
+      A=Ad*(1+state.dA[i]/100*(exag?5:1));}
+    const sgm=sectionGeom(A), a=(t-90)*Math.PI/180;
+    const prof=[[P.r3,-P.b3/2],[P.r3,P.b3/2],[sgm.rOut,sgm.top/2],[sgm.rOut,-sgm.top/2]];
+    rings.push(prof.map(([r,z])=>[r*Math.cos(a),r*Math.sin(a),z]));
+  }
+  // diffuser extension upward from throat
+  const last=rings[rings.length-1];
+  rings.push(last.map(p=>[p[0]*1.02,p[1]-0.12,p[2]*0.9]));
+  rings.push(last.map(p=>[p[0]*1.0,p[1]-0.26,p[2]*0.75]));
+  return rings;
+}
+function draw3d(){
+  const cv=el('cv3d'); if(!cv.isConnected) return;
+  const {g,w,h}=px(cv); g.clearRect(0,0,w,h);
+  const proj=p=>{
+    let [x,y,z]=p;
+    let x1=x*Math.cos(V3.rz)-y*Math.sin(V3.rz), y1=x*Math.sin(V3.rz)+y*Math.cos(V3.rz);
+    let y2=y1*Math.cos(V3.rx)-z*Math.sin(V3.rx), z2=y1*Math.sin(V3.rx)+z*Math.cos(V3.rx);
+    const s=Math.min(w,h)*1.05*V3.zoom;
+    return [w/2+x1*s, h/2+ (-z2)*s, y2];
+  };
+  const drawMesh=(rings,col,alpha)=>{
+    g.strokeStyle=col; g.globalAlpha=alpha; g.lineWidth=1;
+    rings.forEach(r=>{g.beginPath();r.concat([r[0]]).forEach((p,i)=>{const q=proj(p);i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]);});g.stroke();});
+    for(let k=0;k<rings[0].length;k++){g.beginPath();
+      rings.forEach((r,i)=>{const q=proj(r[k]);i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]);});g.stroke();}
+    g.globalAlpha=1;
+  };
+  // impeller envelope
+  g.strokeStyle='#44525f';g.lineWidth=1;
+  [[-P.b2/2],[P.b2/2]].forEach(([z])=>{g.beginPath();
+    for(let a=0;a<=2*Math.PI+0.01;a+=0.12){const q=proj([P.D2/2*Math.cos(a),P.D2/2*Math.sin(a),z]);
+      a?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]);}g.stroke();});
+  const shaft=[proj([0,0,-0.16]),proj([0,0,0.16])];
+  g.beginPath();g.moveTo(shaft[0][0],shaft[0][1]);g.lineTo(shaft[1][0],shaft[1][1]);g.stroke();
+  drawMesh(mesh3d('des'),'#5fa8d3',0.85);
+  if(V3.found) drawMesh(mesh3d('fnd',V3.exag),'#f2a33c',0.7);
+  if(V3.spin) V3.rz+=0.004;
+  requestAnimationFrame(draw3d);
+}
+function init3dControls(){
+  const cv=el('cv3d');let drag=null;
+  cv.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing';});
+  cv.addEventListener('pointermove',e=>{if(!drag)return;
+    V3.rz+=(e.clientX-drag[0])*0.008;V3.rx+=(e.clientY-drag[1])*0.008;drag=[e.clientX,e.clientY];});
+  cv.addEventListener('pointerup',()=>{drag=null;cv.style.cursor='grab';});
+  cv.addEventListener('wheel',e=>{e.preventDefault();V3.zoom=Math.min(3,Math.max(0.4,V3.zoom*(e.deltaY<0?1.08:0.92)));},{passive:false});
+  const tg=(id,key)=>el(id).addEventListener('click',e=>{V3[key]=!V3[key];e.target.classList.toggle('on',V3[key]);});
+  tg('b3dFound','found');tg('b3dSpin','spin');tg('b3dExag','exag');
+  el('info3d').innerHTML='Throat ring depth: design <b>'+F1(DES.secs[7].des.h*1000)+' mm</b> → as-found <b>'+F1(FND.secs[7].fnd.h*1000)+' mm</b>. The amber loft sits proud of the blue one wherever erosion has opened the channel.';
+}
+
+/* ===================== DIMENSIONED DRAWING ===================== */
+function renderDrawing(){
+  const sc=0.95; // px per mm
+  const W=980,H=560, cx=330, cy=H-70; // shaft axis at bottom, radial upward
+  const X=mm=>cx+mm*sc, Y=mm=>cy-mm*sc;
+  const h8d=DES.secs[7].des.h*1000, h8f=FND.secs[7].fnd.h*1000;
+  const topd=DES.secs[7].des.top*1000, topf=FND.secs[7].fnd.top*1000;
+  const r3=245, R2=235, b2=40, b3=52, wall=P.wall;
+  let s='<svg viewBox="0 0 '+W+' '+H+'" width="100%" font-family="Consolas,monospace" font-size="10.5">';
+  const ln=(x1,y1,x2,y2,c,wd,da)=>'<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+c+'" stroke-width="'+(wd||1)+'"'+(da?' stroke-dasharray="'+da+'"':'')+'/>';
+  const txt=(x,y,t,c,anchor,rot)=>'<text x="'+x+'" y="'+y+'" fill="'+(c||'#8fa1b3')+'" text-anchor="'+(anchor||'middle')+'"'+(rot?' transform="rotate('+rot+' '+x+' '+y+')"':'')+'>'+t+'</text>';
+  // dimension with arrows
+  const dim=(x1,y1,x2,y2,label,off)=>{
+    const dx=x2-x1,dy=y2-y1,L=Math.hypot(dx,dy),ux=dx/L,uy=dy/L,nx=-uy,ny=ux,o=off||0;
+    const ax1=x1+nx*o,ay1=y1+ny*o,ax2=x2+nx*o,ay2=y2+ny*o;
+    let d=ln(x1,y1,ax1+nx*4,ay1+ny*4,'#3a4856')+ln(x2,y2,ax2+nx*4,ay2+ny*4,'#3a4856')+ln(ax1,ay1,ax2,ay2,'#6f859a');
+    const ar=(x,y,dirx,diry)=>'<path d="M'+x+','+y+' l'+(dirx*7-diry*2.4)+','+(diry*7+dirx*2.4)+' l'+(diry*4.8)+','+(-dirx*4.8)+' Z" fill="#6f859a"/>';
+    d+=ar(ax1,ay1,ux,uy)+ar(ax2,ay2,-ux,-uy);
+    const mx=(ax1+ax2)/2+nx*11,my=(ay1+ay2)/2+ny*11;
+    const ang=Math.abs(uy)>0.7?-90:0;
+    d+=txt(mx,my+3,label,'#dce6ef','middle',ang);
+    return d;};
+  // centerline (shaft axis)
+  s+=ln(40,cy,W-260,cy,'#44525f',1,'14 5 3 5')+txt(60,cy-7,'℄ SHAFT AXIS — DATUM B','#5d6e7e','start');
+  // impeller half (above axis): hub→shroud
+  s+='<path d="M'+X(-b2/2-30)+','+Y(45)+' L'+X(-b2/2-8)+','+Y(165)+' L'+X(-b2/2)+','+Y(R2)+' L'+X(b2/2)+','+Y(R2)+' L'+X(b2/2+8)+','+Y(165)+' L'+X(b2/2+30)+','+Y(45)+' Z" fill="rgba(95,168,211,.06)" stroke="#5d6e7e" stroke-width="1.4"/>';
+  s+=txt(X(0),Y(120),'CLOSED IMPELLER','#5d6e7e')+txt(X(0),Y(104),'Ø470 · 6 VANES','#5d6e7e');
+  // wear ring zone
+  s+='<rect x="'+X(-b2/2-34)+'" y="'+Y(58)+'" width="10" height="'+(16*sc)+'" fill="none" stroke="#44525f"/>'+txt(X(-b2/2-60),Y(48),'wear ring','#5d6e7e','end');
+  // volute channel at throat (trapezoid, radial outward from r3)
+  const trapD='M'+X(-b3/2)+','+Y(r3)+' L'+X(b3/2)+','+Y(r3)+' L'+X(topd/2)+','+Y(r3+h8d)+' L'+X(-topd/2)+','+Y(r3+h8d)+' Z';
+  const trapF='M'+X(-b3/2)+','+Y(r3)+' L'+X(b3/2)+','+Y(r3)+' L'+X(topf/2)+','+Y(r3+h8f)+' L'+X(-topf/2)+','+Y(r3+h8f)+' Z';
+  s+='<path d="'+trapF+'" fill="rgba(242,163,60,.07)" stroke="#f2a33c" stroke-width="1.3" stroke-dasharray="5 3"/>';
+  s+='<path d="'+trapD+'" fill="rgba(95,168,211,.10)" stroke="#5fa8d3" stroke-width="1.8"/>';
+  // casing wall around channel
+  s+='<path d="M'+X(-b3/2-wall)+','+Y(r3-2)+' L'+X(-topd/2-wall)+','+Y(r3+h8d+2)+' L'+X(topd/2+wall)+','+Y(r3+h8d+2)+' L'+X(b3/2+wall)+','+Y(r3-2)+'" fill="none" stroke="#6f859a" stroke-width="2"/>';
+  s+=txt(X(0),Y(r3+h8d+wall+16),'CAST IRON CASING — HORIZ. SPLIT','#5d6e7e');
+  // tongue gap zone
+  s+=ln(X(-90),Y(R2),X(-90),Y(r3),'#e0584f',1.4)+txt(X(-98),Y((R2+r3)/2)+3,'gap '+F1(P.gapD)+'→'+F1(state.gap)+' mm','#e0584f','end');
+  // discharge stub right side
+  s+='<path d="M'+X(195)+','+Y(r3+40)+' h120 m0,-'+(101.6*sc)+' h-120" stroke="#44525f" fill="none"/>'+txt(X(255),Y(r3+40)+16,'DN200 DISCHARGE (8&quot;)','#5d6e7e');
+  // dimensions
+  s+=dim(X(0),Y(0),X(0),Y(R2),'R 235  (Ø470)',-205);
+  s+=dim(X(-150),Y(0),X(-150),Y(r3),'r₃ 245',-40);
+  s+=dim(X(-b3/2),Y(r3),X(b3/2),Y(r3),'b₃ 52',26);
+  s+=dim(X(-b2/2),Y(R2),X(b2/2),Y(R2),'b₂ 40',46);
+  s+=dim(X(topd/2),Y(r3),X(topd/2),Y(r3+h8d),'h₈ '+F1(h8d)+' (found '+F1(h8f)+')',60);
+  s+=dim(X(-topd/2),Y(r3+h8d),X(topd/2),Y(r3+h8d),'top '+F1(topd),24);
+  s+=dim(X(b3/2),Y(r3-2),X(b3/2+wall),Y(r3-2),'t '+wall,-40);
+  // title block mini
+  s+='<g transform="translate('+(W-238)+',14)"><rect width="224" height="120" fill="#10161d" stroke="#3a4856"/>'+
+    txt(112,20,'SECTION X–X · θ=360° (THROAT)','#dce6ef')+
+    txt(12,42,'PUMP: PATTERSON 12X8MAA','#8fa1b3','start')+
+    txt(12,58,'SCALE ~1:1 (SCREEN) · mm','#8fa1b3','start')+
+    txt(12,74,'DESIGN: BLUE · AS-FOUND: AMBER','#8fa1b3','start')+
+    txt(12,90,'DOC REL-HYD-2026-014 REV A','#8fa1b3','start')+
+    txt(12,106,'FOR INSPECTION REFERENCE ONLY','#f2a33c','start')+'</g>';
+  s+='</svg>';
+  el('svgDrwWrap').innerHTML=s;
+  // dimension schedule
+  const rows=[
+    ['Impeller outlet diameter D₂','470.0 mm','—','OEM nameplate'],
+    ['Impeller outlet width b₂','40.0 mm','—','assumed, verify on strip-down'],
+    ['Base (tongue) circle r₃','245.0 mm','245.0','≈1.043 × R₂'],
+    ['Volute base width b₃','52.0 mm','52.5','b₂ + 12 mm'],
+    ['Side flare angle','15°','—','trapezoid model'],
+    ['Throat area A₈',Math.round(P.Ath*1e6)+' mm²',Math.round(FND.secs[7].fnd.A*1e6)+' mm²','Stepanoff K_v = 0.37'],
+    ['Throat depth h₈',F1(DES.secs[7].des.h*1000)+' mm',F1(FND.secs[7].fnd.h*1000)+' mm','from area'],
+    ['Tongue–impeller gap','10.0 mm',F1(state.gap)+' mm','radial'],
+    ['Cutwater tip recession','0 mm',F1(state.rec)+' mm','vs template'],
+    ['Casing nominal wall','22 mm','UT grid','min allowable 15.4 mm'],
+    ['Discharge bore (8")','202.7 mm','—','DN200'],
+    ['Suction bore (12")','303.2 mm','—','DN300'],
+    ['Surface roughness Ra','12.5 µm',state.Ra+' µm','channel wetted surface']];
+  el('tblDims').innerHTML='<tr><th>Item</th><th>Design</th><th>As-found</th><th>Basis</th></tr>'+
+    rows.map(r=>'<tr><td>'+r[0]+'</td><td>'+r[1]+'</td><td>'+r[2]+'</td><td style="text-align:left;color:var(--faint)">'+r[3]+'</td></tr>').join('');
+}
+
+/* ===================== REPAIR PLAN ===================== */
+function renderRepair(){
+  let html='<tr><th>Station θ</th><th>ΔA mm²</th><th>Wetted perimeter mm</th><th>Mean build-up req. mm</th><th>Method</th><th>Layers / passes</th><th>Finish target</th></tr>';
+  let totEpoxyArea=0;
+  FND.secs.forEach(sec=>{
+    const dAmm=(sec.fnd.A-sec.des.A)*1e6;
+    const per=sec.des.per*1000;
+    const t=Math.max(0,dAmm/per);
+    let meth,lay;
+    if(t<=1.5){meth='Blend + ceramic coating';lay='2 coats × 0.4 mm';}
+    else if(t<=6){meth='Trowelable ceramic epoxy';lay=Math.ceil(t/3)+' × ≤3 mm layers';totEpoxyArea+=per*45/1e6;}
+    else {meth='Ni-Fe weld build-up + epoxy';lay='stitch weld, ≤3 mm beads';}
+    const cls=t>6?'bad':t>1.5?'warn':'good';
+    html+='<tr><td>'+sec.th+'°</td><td>'+(dAmm>=0?'+':'')+Math.round(dAmm)+'</td><td>'+Math.round(per)+'</td>'+
+      '<td class="'+cls+'">'+t.toFixed(2)+'</td><td style="text-align:left">'+meth+'</td><td style="text-align:left">'+lay+'</td><td>Ra ≤ 6.3 µm</td></tr>';});
+  html+='<tr><td><b>Cutwater</b></td><td>—</td><td>—</td><td class="'+(state.rec>2?'bad':'warn')+'">'+state.rec.toFixed(1)+' (tip)</td><td style="text-align:left">Rebuild to template; tip radius 3–4 mm</td><td style="text-align:left">restore gap '+state.gap+'→10 mm</td><td>Ra ≤ 3.2 µm</td></tr>';
+  el('tblRepair').innerHTML=html;
+
+  const steps=[
+    ['Decontaminate, strip & register','Steam-clean the casing halves, grit-blast wetted passages to SA 2.5. Verify split-flange flatness ≤0.05 mm and bearing register concentricity to Datum B before any build-up — geometry restored to a moved datum is wasted work.','W'],
+    ['NDE baseline','MPI/dye-penetrant the cutwater, throat and tongue root for cracks; UT wall-thickness grid at 50 mm pitch over the scroll. Any reading &lt; 15.4 mm (0.7 × nominal) → escalate to engineering for weld build-up + casing integrity assessment.','H'],
+    ['Template survey','Profile-gauge every 45° station against the design trapezoids on this sheet; record h(θ), side offsets and tongue gap. This as-found dataset (entered in Tab 1) is the machining/lining reference — sign it before material is added.','H'],
+    ['Cutwater reconstruction','Cast iron: preheat 150–200 °C, butter with Ni-55 (ENiFe-CI) short stitch beads ≤25 mm, peen each bead, interpass ≤120 °C, slow-cool wrapped. Rebuild the tongue '+state.rec.toFixed(1)+' mm to template, dress tip radius 3–4 mm, restore radial gap to 10.0 mm ± 0.5 (≈4–6 % of R₂ — controls vane-pass pressure pulsation).','H'],
+    ['Section build-up','Apply the per-station schedule above. Trowelable ceramic-filled epoxy (e.g. Al₂O₃-loaded grade rated ≥15 m/s) in ≤3 mm layers, each layer screeded against the station template; weld zones ground to template before lining. Hold the linear area progression A(θ)=A₈·θ/360 — local bumps re-create the Borda losses this analysis quantifies.','W'],
+    ['Throat & diffuser fairing','Fair the throat to '+Math.round(P.Ath*1e6)+' mm² ± 2 % and blend into the discharge cone with no step &gt;0.5 mm. Throat area is the single strongest lever on the curve: it sets the match flow Q_m.','H'],
+    ['Surface finish & topcoat','Finish all wetted passages to Ra ≤ 6.3 µm (cutwater ≤ 3.2 µm); apply two-coat ceramic efficiency topcoat. Roughness alone accounts for '+FND.debits.rough.toFixed(1)+' efficiency points in the as-found condition.','W'],
+    ['Dimensional release','Re-run the template survey; every station within ±2 % area, gap 10 ± 0.5 mm, cutwater profile within 0.5 mm. Enter the post-repair numbers in Tab 1 with deviations ≈ 0 to predict the recovered curve.','H'],
+    ['Hydrostatic test','Assembled casing hydro at 1.5 × max allowable working pressure, 30 min hold, no visible leakage or weeping at repairs and the split joint.','H'],
+    ['Verification test run','Reassemble with new wear rings and gaskets; site performance test at 400 / 800 / 1000 / 1200 m³/h. Accept if head within −2 %/+3 % of design curve and vibration ≤ 2.8 mm/s RMS (ISO 10816-7 zone A/B) with vane-pass amplitude reduced vs as-found baseline.','H']];
+  el('repSteps').innerHTML=steps.map(s=>'<div class="step"><div class="n"></div><div><h3>'+s[0]+
+    '<span class="hold '+s[2]+'">'+(s[2]==='H'?'HOLD POINT':'WITNESS')+'</span></h3><p>'+s[1]+'</p></div></div>').join('');
+
+  el('repAccept').innerHTML='<b>Geometry:</b> section areas ±2 % of design schedule · throat '+Math.round(P.Ath*1e6)+' mm² ±2 % · tongue gap 10 ± 0.5 mm · cutwater profile ≤0.5 mm from template.<br><br>'+
+    '<b>Surfaces:</b> Ra ≤ 6.3 µm passages, ≤ 3.2 µm cutwater; lining adhesion pull-off ≥ 7 MPa (spot checks).<br><br>'+
+    '<b>Integrity:</b> remaining wall ≥ 15.4 mm everywhere; MPI clear at welds after final grind; hydro 1.5 × MAWP / 30 min.<br><br>'+
+    '<b>Performance:</b> H within −2/+3 % of design at the four flow points; η recovery ≥ 80 % of the predicted gap closure shown opposite.';
+
+  // predicted recovery: as-found vs design (repaired ≈ design)
+  const q=P.Qr;
+  const rows=[['Head @ 800 m³/h',FND.H(q),DES.H(q),'m'],
+              ['Efficiency @ 800',FND.eta(q)*100,DES.eta(q)*100,'%'],
+              ['Power @ 800',FND.Pow(q),DES.Pow(q),'kW']];
+  const dP=FND.Pow(q)-DES.Pow(q);
+  el('repRecov').innerHTML='<table><tr><th>Metric</th><th>As-found</th><th>As-repaired</th><th>Gain</th></tr>'+
+    rows.map(r=>{const g=r[2]-r[1];const good=r[0].includes('Power')?g<0:g>0;
+      return '<tr><td>'+r[0]+'</td><td>'+F1(r[1])+' '+r[3]+'</td><td>'+F1(r[2])+' '+r[3]+'</td><td class="'+(good?'good':'bad')+'">'+(g>=0?'+':'')+F1(g)+' '+r[3]+'</td></tr>';}).join('')+
+    '</table><div class="note" style="margin-top:12px">At 8 000 h/yr duty, recovering '+F1(Math.abs(dP))+' kW ≈ <b>'+Math.round(Math.abs(dP)*8000).toLocaleString()+' kWh/yr</b> — typically the dominant term in the repair-vs-recasting business case.</div>';
+}
+
+/* ===================== TABS & INIT ===================== */
+document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));
+  document.querySelectorAll('.page').forEach(x=>x.classList.remove('on'));
+  t.classList.add('on'); el(t.dataset.p).classList.add('on');
+  renderAll();
+}));
+function bindGlobals(){
+  ['inRa','inRec','inGap'].forEach(id=>el(id).addEventListener('change',()=>{
+    state.Ra=+el('inRa').value; state.rec=+el('inRec').value; state.gap=+el('inGap').value; recompute();}));
+  el('btnRecalc').addEventListener('click',()=>{state.Ra=+el('inRa').value;state.rec=+el('inRec').value;state.gap=+el('inGap').value;recompute();});
+  el('btnReset').addEventListener('click',()=>{state=JSON.parse(JSON.stringify(SURVEY));syncInputs();recompute();});
+  el('btnZero').addEventListener('click',()=>{state={dA:[0,0,0,0,0,0,0,0],Ra:12.5,rec:0,gap:10};syncInputs();recompute();});
+  el('flowQ').addEventListener('input',()=>{el('flowQv').textContent=el('flowQ').value+' m³/h';renderLoss();renderVel();});
+  el('bFlowRun').addEventListener('click',e=>{flowRun=!flowRun;e.target.classList.toggle('on',flowRun);});
+}
+function syncInputs(){el('inRa').value=state.Ra;el('inRec').value=state.rec;el('inGap').value=state.gap;}
+function renderAll(){
+  renderKPIs();renderSectionTable();renderTestTable();
+  renderPlan();renderSections();renderDev();
+  renderHyd();renderDrawing();renderRepair();
+  el('info3d')&&init3dInfo();
+}
+function init3dInfo(){el('info3d').innerHTML='Throat ring depth: design <b>'+F1(DES.secs[7].des.h*1000)+' mm</b> → as-found <b>'+F1(FND.secs[7].fnd.h*1000)+' mm</b>. The amber loft sits proud of the blue one wherever erosion has opened the channel.';}
+window.addEventListener('resize',()=>renderAll());
+recompute(); bindGlobals(); init3dControls();
+requestAnimationFrame(stepFlow); requestAnimationFrame(draw3d);
+</script>
+</body>
+</html>
